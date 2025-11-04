@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Split Bill Manual</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>input[type=checkbox]{width:18px;height:18px}</style>
+</head>
+<body class="bg-gray-100 flex items-start justify-center min-h-screen py-12">
+  <div class="bg-white p-6 rounded-2xl shadow-lg w-full max-w-5xl">
+    <h1 class="text-2xl font-semibold text-center mb-6 text-gray-800">💸 Split Bill Manual</h1>
+
+    <div class="grid md:grid-cols-2 gap-6">
+      <!-- Left column -->
+      <div class="space-y-4">
+        <div class="p-4 border rounded-lg">
+          <h2 class="font-medium mb-2">Orang</h2>
+          <div class="flex gap-2 mb-3">
+            <input id="personName" type="text" placeholder="Nama" class="flex-1 p-2 border rounded-lg" />
+            <button onclick="addPerson()" class="px-4 bg-green-600 text-white rounded-lg">Tambah</button>
+          </div>
+          <div id="peopleList" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <div class="p-4 border rounded-lg">
+          <h2 class="font-medium mb-2">Daftar Item</h2>
+          <div class="flex gap-2 mb-3">
+            <input id="itemName" type="text" placeholder="Nama Item" class="flex-1 p-2 border rounded-lg" />
+            <input id="itemPrice" type="number" placeholder="Harga" class="w-32 p-2 border rounded-lg" />
+            <button onclick="addItem()" class="px-4 bg-blue-600 text-white rounded-lg">Tambah</button>
+          </div>
+          <div id="itemsList" class="space-y-2 text-sm text-gray-700"></div>
+        </div>
+      </div>
+
+      <!-- Right column -->
+      <div class="space-y-4">
+        <div class="p-4 border rounded-lg">
+          <h2 class="font-medium mb-2">Tagihan Per Orang</h2>
+          <div class="flex gap-2 mb-3">
+            <button onclick="computeShares()" class="flex-1 bg-indigo-600 text-white py-2 rounded-lg">Hitung</button>
+            <button onclick="clearAll()" class="flex-1 bg-red-100 text-red-700 py-2 rounded-lg">Reset</button>
+          </div>
+          <div id="result" class="space-y-3"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const people = [];
+    let items = []; // {name, price}
+
+    function addPerson() {
+      const input = document.getElementById('personName');
+      const name = input.value.trim();
+      if (!name) return alert('Masukkan nama.');
+      const p = { id: Date.now() + Math.floor(Math.random()*1000), name };
+      people.push(p);
+      input.value = '';
+      renderPeople();
+      renderItems();
+    }
+
+    function addItem() {
+      const nameInput = document.getElementById('itemName');
+      const priceInput = document.getElementById('itemPrice');
+      const name = nameInput.value.trim();
+      const price = parseInt(priceInput.value);
+      if (!name || !price) return alert('Isi nama item dan harga.');
+      items.push({ name, price });
+      nameInput.value = '';
+      priceInput.value = '';
+      renderItems();
+    }
+
+    function renderPeople() {
+      const container = document.getElementById('peopleList');
+      container.innerHTML = '';
+      people.forEach(p => {
+        const chip = document.createElement('div');
+        chip.className = 'bg-gray-100 px-3 py-1 rounded-full';
+        chip.textContent = p.name;
+        container.appendChild(chip);
+      });
+    }
+
+    function renderItems() {
+      const container = document.getElementById('itemsList');
+      container.innerHTML = '';
+      if (!items.length) {
+        container.innerHTML = '<div class="text-sm text-gray-500">Belum ada item.</div>';
+        return;
+      }
+
+      items.forEach((item, i) => {
+        const div = document.createElement('div');
+        div.className = 'border p-3 rounded-md flex flex-col gap-2';
+
+        const top = document.createElement('div');
+        top.className = 'flex justify-between items-center';
+        top.innerHTML = `<div class="font-medium">${escapeHtml(item.name)}</div><div class="font-medium">Rp ${numberWithCommas(item.price)}</div>`;
+
+        const peopleWrap = document.createElement('div');
+        peopleWrap.className = 'flex flex-wrap gap-2 mt-2';
+
+        if (people.length === 0) {
+          peopleWrap.innerHTML = '<div class="text-sm text-gray-500">Tambah orang dahulu untuk memilih pembeli.</div>';
+        } else {
+          people.forEach(p => {
+            const id = `itm_${i}_p_${p.id}`;
+            const label = document.createElement('label');
+            label.className = 'inline-flex items-center gap-2 border rounded px-2 py-1';
+            label.innerHTML = `<input type='checkbox' id='${id}' style='margin-right:8px'/> ${escapeHtml(p.name)}`;
+            peopleWrap.appendChild(label);
+          });
+        }
+
+        div.appendChild(top);
+        div.appendChild(peopleWrap);
+        container.appendChild(div);
+      });
+    }
+
+    function computeShares() {
+      if (!people.length) return alert('Tambahkan minimal 1 orang.');
+      if (!items.length) return alert('Tidak ada item untuk dihitung.');
+
+      const totals = {};
+      people.forEach(p => totals[p.id] = 0);
+
+      items.forEach((it, i) => {
+        const participantIds = people.filter(p => document.getElementById(`itm_${i}_p_${p.id}`)?.checked).map(p=>p.id);
+        if (!participantIds.length) return;
+        const share = Math.floor(it.price / participantIds.length);
+        participantIds.forEach(pid => totals[pid] += share);
+        const distributed = share * participantIds.length;
+        const remainder = it.price - distributed;
+        if (remainder > 0) totals[participantIds[0]] += remainder;
+      });
+
+      const result = document.getElementById('result');
+      result.innerHTML = '';
+      people.forEach(p => {
+        const amt = totals[p.id] || 0;
+        const row = document.createElement('div');
+        row.className = 'p-2 border rounded-md flex justify-between';
+        row.innerHTML = `<span>${escapeHtml(p.name)}</span><span>Rp ${numberWithCommas(amt)}</span>`;
+        result.appendChild(row);
+      });
+    }
+
+    function clearAll() {
+      document.getElementById('itemsList').innerHTML = '';
+      document.getElementById('result').innerHTML = '';
+      people.length = 0;
+      items.length = 0;
+      renderPeople();
+    }
+
+    function numberWithCommas(x) { return x.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+    function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c])); }
+  </script>
+</body>
+</html>
